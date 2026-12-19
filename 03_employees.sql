@@ -169,3 +169,81 @@ SELECT
     ORDER BY count_sren DESC;
 
 
+-- Top 5 Reps by Average Profit per Customer 
+WITH profit_model AS
+(
+    SELECT
+        YEAR(o.orderDate) AS order_year,
+        e.employeeNumber,
+        CONCAT(e.firstName, ' ', e.lastName) AS full_name,
+        SUM(od.quantityOrdered * (od.priceEach - p.buyPrice))
+            / COUNT(DISTINCT c.customerNumber) AS avg_profit
+    FROM employees e
+    JOIN customers c
+        ON c.salesRepEmployeeNumber = e.employeeNumber
+    JOIN orders o
+        ON o.customerNumber = c.customerNumber
+    JOIN orderdetails od
+        ON od.orderNumber = o.orderNumber
+    JOIN products p
+        ON od.productCode = p.productCode
+    WHERE o.status IN ('Shipped', 'Resolved')
+    GROUP BY
+        YEAR(o.orderDate),
+        e.employeeNumber,
+        e.firstName,
+        e.lastName
+),
+
+all_years AS
+(
+    SELECT
+        'All' AS order_year,
+        employeeNumber,
+        full_name,
+        SUM(avg_profit * customer_count) / SUM(customer_count) AS avg_profit
+    FROM
+    (
+        SELECT
+            pm.*,
+            COUNT(DISTINCT c.customerNumber) AS customer_count
+        FROM profit_model pm
+        JOIN customers c
+            ON c.salesRepEmployeeNumber = pm.employeeNumber
+        GROUP BY
+            pm.order_year,
+            pm.employeeNumber,
+            pm.full_name,
+            pm.avg_profit
+    ) yearly
+    GROUP BY employeeNumber, full_name
+
+    UNION ALL
+
+    SELECT
+        CAST(order_year AS CHAR),
+        employeeNumber,
+        full_name,
+        avg_profit
+    FROM profit_model
+),
+
+ranked_employees AS
+(
+    SELECT
+        order_year,
+        DENSE_RANK() OVER (
+            PARTITION BY order_year
+            ORDER BY avg_profit DESC
+        ) AS Ranking,
+        full_name,
+        ROUND(avg_profit, 1) AS avg_profit
+    FROM all_years
+)
+
+SELECT *
+FROM ranked_employees
+WHERE Ranking <= 5
+ORDER BY order_year, Ranking;
+
+

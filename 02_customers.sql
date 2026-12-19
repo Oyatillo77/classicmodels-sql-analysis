@@ -17,11 +17,32 @@
 
 
 -- Total number of customers.
-SELECT count(*) FROM customers;
+
+    SELECT 
+    "All" as order_year,
+    count(*) as cst_count
+    FROM customers c
+
+    UNION ALL 
+    SELECT CAST(YEAR(o.orderDate) AS CHAR) as order_year,
+    Count(Distinct o.customerNumber)  cst_count 
+    FROM orders o
+    GROUP BY order_year;
+    
 
 -- Average credit limit
-SELECT ROUND(AVG(creditLimit), 1) AS avg_credit_limit FROM customers;
+SELECT 
+"All" as order_year,
+ROUND(AVG(creditLimit), 1) AS avg_credit_limit 
+FROM customers c
 
+UNION ALL 
+SELECT CAST(Year(o.orderDate)as CHAR) as order_year,
+ROUND(AVG(creditLimit), 1) AS avg_credit_limit 
+FROM customers c
+JOIN orders o
+ON c.customerNumber = o.customerNumber
+GROUP BY order_year;
 
 -- Top 5 countries by number of customers
 
@@ -94,7 +115,10 @@ SELECT
 
 -- Top 10 customers by profit
 
-SELECT c.customerNumber,c.customerName, ROUND(Sum(od.quantityOrdered*(od.priceEach-p.buyPrice)),1) as profit
+With base AS (
+    SELECT 
+"All" as order_year,
+c.customerNumber,c.customerName, ROUND(Sum(od.quantityOrdered*(od.priceEach-p.buyPrice)),1) as profit
 FROM customers c
 JOIN orders o
 ON c.customerNumber = o.customerNumber
@@ -103,8 +127,51 @@ ON o.orderNumber = od.orderNumber
 Join products p
 on od.productCode = p.productCode
 WHERE o.status IN ('Shipped', 'Resolved')
-GROUP by c.customerNumber, c.customerName
-ORDER BY  Sum(od.quantityOrdered*(od.priceEach-p.buyPrice)) DESC
-LIMIT 10;
+GROUP BY c.customerNumber, c.customerName  
+
+
+UNION ALL
+SELECT 
+CAST(YEAR(o.orderDate) AS CHAR) as order_year,
+c.customerNumber,c.customerName, ROUND(Sum(od.quantityOrdered*(od.priceEach-p.buyPrice)),1) as profit
+FROM customers c
+JOIN orders o
+ON c.customerNumber = o.customerNumber
+JOIN orderdetails od
+ON o.orderNumber = od.orderNumber
+Join products p
+on od.productCode = p.productCode
+WHERE o.status IN ('Shipped', 'Resolved')
+    GROUP BY CAST(YEAR(o.orderDate) AS CHAR), c.customerNumber, c.customerName
+
+) SELECT order_year, customerNumber, customerName, profit
+FROM (
+    SELECT
+        *,
+        ROW_NUMBER() OVER (PARTITION BY order_year ORDER BY profit DESC) AS rn
+    FROM base
+) ranked
+WHERE rn = 1
+ORDER BY order_year;
+
+
+
+-- active customers
+SELECT 
+'All' as order_year,
+COUNT(distinct o.customerNumber) as active_customers FROM orders o  
+WHERE o.status IN ('Shipped', 'Resolved')
+
+UNION ALL 
+SELECT CAST(Year(o.orderDate) as Char) as order_year,
+COUNT(distinct o.customerNumber) as active_customers  FROM orders o 
+WHERE o.status IN ('Shipped', 'Resolved')
+GROUP by order_year;
+
+DESCRIBE orderdetails;
+
+SELECT Sum(od.quantityOrdered*od.priceEach)as total_amount
+
+
 
 

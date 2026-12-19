@@ -63,7 +63,22 @@ ORDER BY
 WITH Rank_month AS
 (
 SELECT 
-Month(o.orderDate) as month_number,
+"All" as order_year,
+YEAR(o.orderDate) as period_number,
+CAST(YEAR(o.orderDate) AS CHAR) AS month,
+Round(Sum(od.quantityOrdered*(od.priceEach - p.buyPrice)),1) as total_profit
+FROM orders o
+Join orderdetails od
+ON o.orderNumber = od.orderNumber
+JOIN products p
+ON p.productCode= od.productCode
+WHERE  o.status IN ('Shipped', 'Resolved')
+GROUP BY 2,3
+
+UNION ALL
+SELECT 
+CAST(Year(o.orderDate)as CHAR) as order_year,
+MONTH(o.orderDate) AS period_number,
 MONTHNAME(o.orderDate) AS month,
 Round(Sum(od.quantityOrdered*(od.priceEach - p.buyPrice)),1) as total_profit
 FROM orders o
@@ -71,20 +86,26 @@ Join orderdetails od
 ON o.orderNumber = od.orderNumber
 JOIN products p
 ON p.productCode= od.productCode
-WHERE YEAR(orderDate) =2004 AND o.status IN ('Shipped', 'Resolved')
-GROUP BY MONTH(o.orderDate), MONTHNAME(o.orderDate)
+WHERE  o.status IN ('Shipped', 'Resolved')
+GROUP BY 1,2,3
+
 ),top_rank as(
     SELECT
-    DENSE_RANK() OVER (Order BY total_profit DESC) as ranking,
-     month, 
+    order_year,
+    DENSE_RANK() OVER (
+        PARTITION BY order_year
+        Order BY total_profit DESC) as ranking,   
+     period_number, 
+    month,
     total_profit,
         LAG(total_profit) OVER (
-            ORDER BY month_number 
+            PARTITION BY order_year
+            ORDER BY period_number 
         ) AS previous_month_profit
 
     FROM rank_month
 ), profit_change As(
-    SELECT ranking,month,total_profit,  
+    SELECT order_year, ranking,month,total_profit,  
      ROUND(
         (total_profit - previous_month_profit)
         / NULLIF(previous_month_profit, 0) * 100,
@@ -93,3 +114,5 @@ GROUP BY MONTH(o.orderDate), MONTHNAME(o.orderDate)
     FROM top_rank 
     
 ) SELECT * FROM profit_change;
+
+
